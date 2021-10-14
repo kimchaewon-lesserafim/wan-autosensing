@@ -1,0 +1,108 @@
+%define {
+   %persistent object '${prefix_}WANAutoSensing' {
+
+     /**
+      *
+      * WAN AutoSensing data model
+      * @version 1.0
+      */
+
+      /**
+       * Status of the plug-in and auto sensing feature.
+       * - Disabled : AutoSensing is disabled 
+       * - Error : Operational error occurred 
+       * - Sensing : Plug-in is sensing for a WANMode
+       * - Enabled : A WANMode has been selected and an IP address was received
+       * @version 1.0
+       */
+      %read-only string Status {
+        constraint enum ["Disabled", "Error", "Sensing", "Enabled"];
+        default "Enabled";
+      }
+
+      /**
+       * Enable/disable WAN AutoSensing plug-in.
+       * @version 1.0
+       */
+      %persistent bool Enable = true;
+
+      /**
+       * General configuration parameters
+       * @version 1.0
+       */ 
+      %persistent object Config{
+        /**
+         * Policy to use with regard to selecting a WANMode.
+         * - AtBoot : Detect WanMode at boot only       
+         * - Continuous : Keep detecting for a higher priority WanMode and switch if found        
+         * @version 1.0
+        */
+        %persistent string Policy {
+          constraint enum ["AtBoot", "Continuous"];
+          default "AtBoot";
+        }
+      }
+      
+      /**
+       * Currently active WANMode
+       * @version 1.0
+       */
+      %read-only string ActiveWANMode = "";
+
+      /**
+       * Last WANMode to be re-used after reboot
+       * @version 1.0
+       */
+      %persistent %read-only string LastWANMode = "";
+      
+      /**
+       * List of WAN modes to be checked 
+       * @version 1.0
+       */
+      %persistent object Detect[]{
+
+        /**
+         * Value  of Alias parameter from `WANManager.WAN.{}` object 
+         * referencing WANMode to be detected
+         * @version 1.0
+         */
+        %persistent string WANMode="";
+       
+        /**
+         * Enable detecting of this WANMode
+         * @version 1.0
+        */
+        %persistent bool Enable = true;
+
+        /**
+         * Status of the specific WANMode
+         * - Disabled : AutoSensing is disabled for this WANMode 
+         * - Pass : Detection of WANMode passed 
+         * - Error : Detection of WANMode failed 
+         * - Pending : WANMode is being check 
+         * - NotChecked : A WANMode has not been check yet
+         * @version 1.0
+         */
+        %read-only string Status {
+          constraint enum ["Disabled", "Error", "Pass", "Pending", "NotChecked"];
+          default "NotChecked";
+        }
+
+        /**
+         * Timeout in seconds to check if a WANMode is active or not, 
+         * if not, the next WAN Mode must be checked             
+         * @version 1.0
+         */
+        %persistent uint32 Timeout = 10 ;
+    }
+  }
+}
+
+%populate {
+  on event "dm:object-changed" call auto_sensing_toggle
+    filter 'path=="${prefix_}WANAutoSensing." && contains("parameters.Enable")';
+
+  on event "dm:object-changed" call toggle_mode
+    filter 'path matches "${prefix_}WANAutoSensing.Detect.*." && contains("parameters.Enable")';
+
+}

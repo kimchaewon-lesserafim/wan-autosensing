@@ -1,0 +1,6 @@
+%config{
+    prefix_ = "X_PRPL_";
+}
+
+include "../../odl/wan-autosensing_definition.odl";
+include "../../odl/wan-autosensing_defaults.odl";
