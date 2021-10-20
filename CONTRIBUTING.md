@@ -40,7 +40,7 @@ git clone git@gitlab.com:<USER>/wan-autosensing.git
 Add `upstream` as a remote called `upstream`:
 
 ```bash
-git remote add upstream https://gitlab.com/soft.at.home/plugins/wan-autosensing.git
+git remote add upstream git@gitlab.com:prpl-foundation/components/core/plugins/wan-autosensing.git
 ```
 
 ## For Each Contribution
