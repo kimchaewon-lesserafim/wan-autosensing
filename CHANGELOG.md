@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release v0.2.0 - 2021-12-21(08:35:16 +0000)
+
+### New
+
+- Automatic interface sensing data model
+
 ## Release v0.1.0 - 2021-10-14(12:14:10 +0000)
 
 ### Other
