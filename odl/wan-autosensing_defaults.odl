@@ -5,22 +5,7 @@
       parameter WANMode = "DHCP_Ethernet";
     }
     instance add(0,""){
-      parameter WANMode = "PPP_Ethernet";
-      parameter Timeout = 30;
-    }
-    instance add(0,""){
       parameter WANMode = "DHCP_Vlan201";
-    }
-    instance add(0,""){
-      parameter WANMode = "PPP_Vlan201";
-      parameter Timeout = 30;
-    }
-    instance add(0,""){
-      parameter WANMode = "DHCP_Vlan0";
-    }
-    instance add(0,""){
-      parameter WANMode = "PPP_Vlan0";
-      parameter Timeout = 30;
     }
   }
 }

@@ -69,56 +69,61 @@
 #include <cmocka.h>
 #include <string.h>
 
-#include <amxc/amxc.h>
-#include <amxp/amxp.h>
+#include <amxc/amxc_variant.h>
+#include <amxc/amxc_lqueue.h>
+#include <amxp/amxp_signal.h>
 #include <amxd/amxd_dm.h>
-#include <amxd/amxd_object.h>
-#include <amxd/amxd_object_event.h>
-#include <amxd/amxd_transaction.h>
-#include <amxd/amxd_action.h>
-#include <amxc/amxc_macros.h>
+#include <amxc/amxc_rbuffer.h>
+#include <amxc/amxc_astack.h>
+#include <amxc/amxc_lstack.h>
+#include <amxo/amxo.h>
+#include <amxp/amxp_slot.h>
+#include <amxb/amxb.h>
+#include <amxb/amxb_be.h>
+#include <amxb/amxb_register.h>
+
 
 #include "test_wan_autosensing_startup.h"
+#include "../mocks/dummy_backend.h"
 #include "dm_wan_auto_sensing.h"
 
 
 static amxd_dm_t dm;
 static amxo_parser_t parser;
+static amxp_signal_t* signal_handler = NULL;
+
 static const char* odl_defs = "wan-autosensing_test.odl";
+static const char* wan_manager_mock_odl = "wan-manager_mock.odl";
+static int current_mode_index = -1;
+
+static int test_wan_setup(const char* wan_manager_odl);
+static void test_wan_autosensing_read_sigalrm(void);
+static void wait_for_timer_event(void);
+static void test_wan_autosensing_set_enable(bool state);
+static void test_wan_autosensing_assert_status_equal(const char* to);
+static void test_detect_assert_status_equal(const char* to, int index);
+
+int __wrap_amxb_call(amxb_bus_ctx_t* const bus_ctx,
+                     const char* object,
+                     const char* method,
+                     amxc_var_t* args,
+                     amxc_var_t* ret,
+                     int timeout);
 
 int test_wan_autosensing_setup(UNUSED void** state) {
-    amxd_object_t* root_obj = NULL;
-    amxp_signal_t* signal = NULL;
-    amxd_status_t rc = amxd_status_unknown_error;
+    return test_wan_setup(wan_manager_mock_odl);
+}
 
-    assert_int_equal(amxd_dm_init(&dm), amxd_status_ok);
-    assert_int_equal(amxo_parser_init(&parser), 0);
-
-    assert_int_equal(amxp_signal_new(NULL, &signal, strsignal(SIGCHLD)), 0);
-
-    root_obj = amxd_dm_get_root(&dm);
-    assert_non_null(root_obj);
-
-    assert_int_equal(amxo_resolver_ftab_add(&parser, "auto_sensing_toggle", AMXO_FUNC(_auto_sensing_toggle)), 0);
-    assert_int_equal(amxo_resolver_ftab_add(&parser, "toggle_mode", AMXO_FUNC(_toggle_mode)), 0);
-    rc = amxo_parser_parse_file(&parser, odl_defs, root_obj);
-
-    if(amxd_status_ok != rc) {
-        printf("Parsing Error: %s\n", amxo_parser_get_message(&parser));
-    }
-
-    assert_int_equal(rc, 0);
-
-    _wan_auto_sensing_main(0, &dm, &parser);
-
-    test_handle_events();
-
-    return 0;
+int test_wan_autosensing_err_setup(UNUSED void** state) {
+    return test_wan_setup(NULL);
 }
 
 int test_wan_autosensing_teardown(UNUSED void** state) {
     _wan_auto_sensing_main(1, &dm, &parser);
+    amxo_resolver_import_close_all();
+    assert_int_equal(test_unregister_dummy_be(), 0);
 
+    amxp_signal_delete(&signal_handler);
     amxo_parser_clean(&parser);
     amxd_dm_clean(&dm);
 
@@ -149,6 +154,120 @@ void test_handle_events(void) {
 
 
 void test_wan_autosensing_should_be_in_error_without_wan_manager(UNUSED void** state) {
+    test_wan_autosensing_assert_status_equal("Error");
+}
+
+void test_wan_autosensing_should_be_disabled_by_default(UNUSED void** state) {
+    test_wan_autosensing_assert_status_equal("Disabled");
+}
+
+void test_wan_autosensing_detect_vlan(UNUSED void** state) {
+    current_mode_index = 1;
+    test_detect_assert_status_equal("NotChecked", current_mode_index);
+    test_wan_autosensing_set_enable(true);
+    test_wan_autosensing_assert_status_equal("Enabled");
+    wait_for_timer_event();
+    test_detect_assert_status_equal("Pending", current_mode_index);
+    wait_for_timer_event();
+    test_detect_assert_status_equal("Error", current_mode_index);
+
+    current_mode_index = 2;
+    test_detect_assert_status_equal("Pending", current_mode_index);
+    wait_for_timer_event();
+    test_detect_assert_status_equal("Pass", current_mode_index);
+
+}
+
+
+static int test_wan_setup(const char* wan_manager_odl) {
+    amxd_object_t* root_obj = NULL;
+    amxd_status_t rc = amxd_status_unknown_error;
+    amxb_bus_ctx_t* bus_ctx = NULL;
+
+    assert_int_equal(amxd_dm_init(&dm), amxd_status_ok);
+    assert_int_equal(amxo_parser_init(&parser), 0);
+    assert_int_equal(test_register_dummy_be(), 0);
+
+    assert_int_equal(amxp_signal_new(NULL, &signal_handler, strsignal(SIGCHLD)), 0);
+
+    root_obj = amxd_dm_get_root(&dm);
+    assert_non_null(root_obj);
+
+    assert_int_equal(amxo_resolver_ftab_add(&parser, "auto_sensing_toggle", AMXO_FUNC(_auto_sensing_toggle)), 0);
+    assert_int_equal(amxo_resolver_ftab_add(&parser, "toggle_mode", AMXO_FUNC(_toggle_mode)), 0);
+    rc = amxo_parser_parse_file(&parser, odl_defs, root_obj);
+
+    if(NULL != wan_manager_odl) {
+        rc = amxo_parser_parse_file(&parser, wan_manager_odl, root_obj);
+    }
+
+    if(amxd_status_ok != rc) {
+        printf("Parsing Error: %s\n", amxo_parser_get_message(&parser));
+    }
+
+    assert_int_equal(amxb_connect(&bus_ctx, "dummy:/tmp/dummy.sock"), 0);
+    assert_int_equal(amxo_connection_add(&parser,
+                                         amxb_get_fd(bus_ctx),
+                                         connection_read,
+                                         "dummy:/tmp/dummy.sock",
+                                         AMXO_BUS,
+                                         bus_ctx)
+                     , 0);
+    assert_int_equal(amxb_register(bus_ctx, &dm), 0);
+
+    _wan_auto_sensing_main(0, &dm, &parser);
+
+    test_handle_events();
+
+    return 0;
+}
+
+static void test_wan_autosensing_read_sigalrm(void) {
+    sigset_t mask;
+    int sfd;
+    struct signalfd_siginfo fdsi;
+    ssize_t s;
+
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGALRM);
+
+    sigprocmask(SIG_BLOCK, &mask, NULL);
+
+    sfd = signalfd(-1, &mask, 0);
+    s = read(sfd, &fdsi, sizeof(struct signalfd_siginfo));
+    assert_int_equal(s, sizeof(struct signalfd_siginfo));
+    if(fdsi.ssi_signo == SIGALRM) {
+        printf("Got SIGALRM\n");
+    } else {
+        printf("Read unexpected signal\n");
+    }
+}
+static void wait_for_timer_event(void) {
+    test_wan_autosensing_read_sigalrm();
+    amxp_timers_calculate();
+    amxp_timers_check();
+}
+
+static void test_wan_autosensing_set_enable(bool state) {
+    amxd_dm_t* dm = test_get_dm();
+    amxd_object_t* wan_autosensing = NULL;
+    amxd_trans_t transaction;
+
+    assert_non_null(dm);
+
+    wan_autosensing = amxd_dm_findf(dm, "%sWANAutoSensing", test_get_prefix());
+    assert_non_null(wan_autosensing);
+    amxd_trans_init(&transaction);
+    amxd_trans_select_object(&transaction, wan_autosensing);
+    amxd_trans_set_value(bool, &transaction, "Enable", state);
+    amxd_trans_apply(&transaction, dm);
+
+    test_handle_events();
+
+    amxd_trans_clean(&transaction);
+}
+
+static void test_wan_autosensing_assert_status_equal(const char* to) {
     amxd_dm_t* dm = test_get_dm();
     amxd_object_t* auto_sensing_plugin = NULL;
     char* status = NULL;
@@ -160,7 +279,46 @@ void test_wan_autosensing_should_be_in_error_without_wan_manager(UNUSED void** s
     status = amxd_object_get_value(cstring_t, auto_sensing_plugin, "Status", NULL);
 
     assert_non_null(status);
-    assert_string_equal("Error", status);
+    assert_string_equal(to, status);
 
     free(status);
+}
+
+static void test_detect_assert_status_equal(const char* to, int index) {
+    amxd_dm_t* dm = test_get_dm();
+    amxd_object_t* detect = NULL;
+    char* status = NULL;
+    assert_non_null(dm);
+
+    detect = amxd_dm_findf(dm, "%sWANAutoSensing.Detect.%d", test_get_prefix(), index);
+    assert_non_null(detect);
+
+    status = amxd_object_get_value(cstring_t, detect, "Status", NULL);
+
+    assert_non_null(status);
+    assert_string_equal(to, status);
+
+    free(status);
+}
+
+int __wrap_amxb_call(UNUSED amxb_bus_ctx_t* const bus_ctx,
+                     UNUSED const char* object,
+                     const char* method,
+                     UNUSED amxc_var_t* args,
+                     amxc_var_t* ret,
+                     UNUSED int timeout) {
+
+    if(0 == strcmp(method, "setWANMode")) {
+        amxc_var_t* status = NULL;
+        amxc_var_set_type(ret, AMXC_VAR_ID_LIST);
+        status = amxc_var_add(amxc_htable_t, ret, NULL);
+        amxc_var_add_key(bool, status, "status", true);
+    } else if(0 == strcmp(method, "getCurrentWANModeStatus")) {
+        amxc_var_t* status = NULL;
+        amxc_var_set_type(ret, AMXC_VAR_ID_LIST);
+        status = amxc_var_add(amxc_htable_t, ret, NULL);
+        amxc_var_add_key(bool, status, "status", current_mode_index == 2);
+    }
+
+    return 0;
 }

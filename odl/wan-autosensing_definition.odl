@@ -17,14 +17,14 @@
        */
       %read-only string Status {
         constraint enum ["Disabled", "Error", "Sensing", "Enabled"];
-        default "Enabled";
+        default "Disabled";
       }
 
       /**
        * Enable/disable WAN AutoSensing plug-in.
        * @version 1.0
        */
-      %persistent bool Enable = true;
+      %persistent bool Enable = false;
 
       /**
        * General configuration parameters

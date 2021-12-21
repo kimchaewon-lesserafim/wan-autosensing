@@ -1,0 +1,5 @@
+%define {
+   %persistent object '${prefix_}WANManager' {
+
+   }
+}

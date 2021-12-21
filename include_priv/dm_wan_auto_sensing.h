@@ -87,6 +87,7 @@ extern "C"
 typedef struct  {
     amxd_dm_t* dm;
     amxo_parser_t* parser;
+    amxp_timer_t* timer;
 } wan_auto_sensing_app_t;
 
 amxd_dm_t* PRIVATE wan_auto_sensing_get_dm(void);
@@ -98,7 +99,7 @@ int _wan_auto_sensing_main(int reason,
                            amxo_parser_t* parser);
 
 
-void wan_auto_sensing_init(bool intf_up);
+void wan_auto_sensing_init(void);
 void wan_auto_sensing_reset(void);
 void wan_auto_sensing_cleanup(void);
 void wan_auto_sensing_set_state(const char* state, const char* enable_status);

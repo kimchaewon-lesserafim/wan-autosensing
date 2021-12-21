@@ -176,10 +176,6 @@ void wan_auto_sensing_start(void) {
     }
 }
 
-bool wan_auto_sensing_in_progress(void) {
-    return auto_sensing.in_progress;
-}
-
 void wan_auto_sensing_stop(void) {
     if(NULL != auto_sensing.timer) {
         amxp_timer_delete(&auto_sensing.timer);
@@ -234,9 +230,14 @@ static amxd_status_t auto_sensing_set_wan_mode(const char* wan_mode) {
 
     auto_sensing_set_str_parameter("ActiveWANMode", wan_mode);
     amxc_var_add_key(cstring_t, &args, "WANMode", wan_mode);
+    amxc_var_add_key(bool, &args, "Autosensing", true);
     ret = auto_sensing_call_wan_manager_function(&args, "setWANMode");
     when_null(ret, exit);
-    status = (amxc_var_constcast(bool, ret) == false  ? amxd_status_unknown_error : amxd_status_ok);
+    amxc_llist_it_t* it = amxc_llist_get_first(amxc_var_get_const_amxc_llist_t(ret));
+    when_null(it, exit);
+    amxc_var_t* mvar = amxc_container_of(it, amxc_var_t, lit);
+
+    status = (GETP_BOOL(mvar, "status") == false  ? amxd_status_unknown_error : amxd_status_ok);
 
 exit:
     amxc_var_clean(&args);
@@ -262,7 +263,11 @@ static bool auto_sensing_get_current_wan_mode_status(void) {
     bool status = false;
 
     when_null(ret, exit);
-    status = amxc_var_constcast(bool, ret);
+    amxc_llist_it_t* it = amxc_llist_get_first(amxc_var_get_const_amxc_llist_t(ret));
+    when_null(it, exit);
+    amxc_var_t* mvar = amxc_container_of(it, amxc_var_t, lit);
+
+    status = GETP_BOOL(mvar, "status");
 
 exit:
     amxc_var_delete(&ret);
@@ -367,7 +372,9 @@ exit:
 
 static auto_sensing_status_t auto_sensing_get_status(amxd_object_t* mode) {
     char* str = amxd_object_get_value(cstring_t, mode, "Status", NULL);
-    return auto_sensing_status_from_string(str);
+    auto_sensing_status_t status = auto_sensing_status_from_string(str);
+    free(str);
+    return status;
 }
 
 static void auto_sensing_wait_for_mode(amxd_object_t* mode) {
@@ -426,5 +433,7 @@ static void auto_sensing_continuous(void) {
     }
 
 exit:
+    free(mode);
     return;
 }
+

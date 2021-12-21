@@ -69,13 +69,13 @@
 
     // SAHTRACE
     sahtrace = {
-        type = "stderr",
+        type = "syslog",
         level = 200
     };
 
     trace-zones = {
         "wan-as" = 200
-         };
+    };
 
     // main files
     wan_autosenisng_definition_file = "${name}_definition.odl";

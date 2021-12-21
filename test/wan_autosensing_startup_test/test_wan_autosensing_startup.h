@@ -79,6 +79,7 @@
 #include <amxo/amxo_save.h>
 
 int test_wan_autosensing_setup(void** state);
+int test_wan_autosensing_err_setup(void** state);
 int test_wan_autosensing_teardown(void** state);
 
 amxd_dm_t* test_get_dm(void);
@@ -87,5 +88,7 @@ const char* test_get_prefix(void);
 void test_handle_events(void);
 
 void test_wan_autosensing_should_be_in_error_without_wan_manager(void** state);
+void test_wan_autosensing_should_be_disabled_by_default(void** state);
+void test_wan_autosensing_detect_vlan(void** state);
 
 #endif //__TEST_WAN_AUTOSENSING_STARTUP_H__

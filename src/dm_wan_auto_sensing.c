@@ -103,6 +103,21 @@ static int wan_mode_set_value(amxd_object_t* templ, amxd_object_t* instance, voi
 static const char* dm_as_status_to_str(int status);
 static amxd_status_t dm_object_set_status(amxd_object_t* object, const char* status);
 
+static void autosensing_delay_start(void);
+static void autosensing_delay_start(void) {
+    uint32_t timeout = 1000;
+    SAH_TRACEZ_INFO(ME, "Startup delay timeout %d", timeout);
+    if(amxp_timer_running == amxp_timer_get_state(app.timer)) {
+        amxp_timer_stop(app.timer);
+    }
+    amxp_timer_start(app.timer, timeout);
+}
+static void delay_start_callback(UNUSED amxp_timer_t* const timer, UNUSED void* data);
+
+static void delay_start_callback(UNUSED amxp_timer_t* const timer, UNUSED void* data) {
+    wan_auto_sensing_reset();
+}
+
 amxd_dm_t* PRIVATE wan_auto_sensing_get_dm(void) {
     return app.dm;
 }
@@ -123,10 +138,12 @@ int _wan_auto_sensing_main(int reason,
     case 0:
         app.dm = dm;
         app.parser = parser;
-        wan_auto_sensing_init(true);
+        amxp_timer_new(&app.timer, delay_start_callback, NULL);
+        wan_auto_sensing_init();
         break;
     case 1:                                         // STOP
         wan_auto_sensing_cleanup();
+        amxp_timer_delete(&app.timer);
         app.dm = NULL;
         app.parser = NULL;
 
@@ -135,7 +152,6 @@ int _wan_auto_sensing_main(int reason,
 
     return 0;
 }
-
 
 void wan_auto_sensing_reset(void) {
     bool is_enabled = false;
@@ -148,7 +164,7 @@ void wan_auto_sensing_reset(void) {
     }
 }
 
-void wan_auto_sensing_init(bool intf_up) {
+void wan_auto_sensing_init(void) {
     const char* prefix = wan_auto_sensing_get_prefix();
     bool is_enabled = false;
     when_null(prefix, exit);
@@ -159,7 +175,7 @@ void wan_auto_sensing_init(bool intf_up) {
     wan_auto_sensing_update_disabled();
     if(amxd_status_ok == wan_auto_sensing_refresh(wan_auto_sensing)) {
         is_enabled = amxd_object_get_value(bool, wan_auto_sensing, "Enable", NULL);
-        if(intf_up && is_enabled) {
+        if(is_enabled) {
             wan_auto_sensing_start();
         }
     } else {
@@ -203,6 +219,12 @@ void _auto_sensing_toggle(UNUSED const char* const event_name,
 
     status = dm_object_set_status(wan_auto_sensing, dm_as_status_to_str((enable ? DM_AS_Enabled : DM_AS_Disabled)));
     when_failed_l(status, exit, "Cannot update DM Status: %s ", amxd_status_string(status));
+
+    if(enable) {
+        autosensing_delay_start();
+    } else {
+        wan_auto_sensing_set_state("NotChecked", "true");
+    }
 
 exit:
     return;
