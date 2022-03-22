@@ -65,7 +65,7 @@
 %config {
     name = "wan-autosensing";
     import-dbg = true;
-    prefix_ = "X_PRPL_";
+    prefix_ = "X_PRPL-COM_";
 
     // SAHTRACE
     sahtrace = {
