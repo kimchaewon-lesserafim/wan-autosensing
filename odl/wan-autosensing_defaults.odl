@@ -2,10 +2,10 @@
 
   object '${prefix_}WANAutoSensing.Detect'{
     instance add(0,""){
-      parameter WANMode = "DHCP_Ethernet";
+      parameter WANMode = "demo_wanmode";
     }
     instance add(0,""){
-      parameter WANMode = "DHCP_Vlan201";
+      parameter WANMode = "demo_vlanmode";
     }
   }
 }
