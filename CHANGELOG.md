@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release v0.2.4 - 2022-04-08(08:39:12 +0000)
+
+### Changes
+
+- Align defaults with latest WANManager
+
 ## Release v0.2.3 - 2022-03-24(09:58:36 +0000)
 
 ### Changes
