@@ -78,6 +78,7 @@ extern "C"
 amxd_status_t wan_auto_sensing_refresh(amxd_object_t* root);
 void wan_auto_sensing_start(void);
 void wan_auto_sensing_stop(void);
+bool wan_auto_sensing_in_progress(void);
 
 #ifdef __cplusplus
 }

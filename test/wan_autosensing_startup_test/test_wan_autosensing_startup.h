@@ -87,7 +87,6 @@ amxo_parser_t* test_get_parser(void);
 const char* test_get_prefix(void);
 void test_handle_events(void);
 
-void test_wan_autosensing_should_be_in_error_without_wan_manager(void** state);
 void test_wan_autosensing_should_be_disabled_by_default(void** state);
 void test_wan_autosensing_detect_vlan(void** state);
 

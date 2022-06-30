@@ -79,6 +79,7 @@
 #include "utils.h"
 #include "dm_wan_auto_sensing.h"
 #include "wan_auto_sensing.h"
+#include "wan_auto_sensing_netmodel.h"
 
 
 typedef enum {
@@ -101,21 +102,18 @@ static wan_auto_sensing_app_t app;
 static void wan_auto_sensing_update_disabled(void);
 static int wan_mode_set_value(amxd_object_t* templ, amxd_object_t* instance, void* priv);
 static const char* dm_as_status_to_str(int status);
-static amxd_status_t dm_object_set_status(amxd_object_t* object, const char* status);
 
-static void autosensing_delay_start(void);
-static void autosensing_delay_start(void) {
-    uint32_t timeout = 1000;
-    SAH_TRACEZ_INFO(ME, "Startup delay timeout %d", timeout);
-    if(amxp_timer_running == amxp_timer_get_state(app.timer)) {
-        amxp_timer_stop(app.timer);
-    }
-    amxp_timer_start(app.timer, timeout);
+const char* wan_auto_sensing_get_wan_manager_name(void) {
+    return amxc_string_get(app.wan_manager_name, 0);
 }
-static void delay_start_callback(UNUSED amxp_timer_t* const timer, UNUSED void* data);
 
-static void delay_start_callback(UNUSED amxp_timer_t* const timer, UNUSED void* data) {
-    wan_auto_sensing_reset();
+amxb_bus_ctx_t* wan_auto_sensing_get_ctx_wan_manager(void) {
+    if(app.wan_manager_ctx == NULL) {
+        app.wan_manager_ctx = amxb_be_who_has(wan_auto_sensing_get_wan_manager_name());
+        when_null_trace(app.wan_manager_ctx, exit, ERROR, "Could not find the auto sensing bus");
+    }
+exit:
+    return app.wan_manager_ctx;
 }
 
 amxd_dm_t* PRIVATE wan_auto_sensing_get_dm(void) {
@@ -126,6 +124,13 @@ amxo_parser_t* PRIVATE wan_auto_sensing_get_parser(void) {
     return app.parser;
 }
 
+amxd_object_t* wan_auto_sensing_get_root_instance(void) {
+    if(wan_auto_sensing == NULL) {
+        SAH_TRACEZ_ERROR(ME, "Asking for the root object, but it did not initialize yet");
+    }
+    return wan_auto_sensing;
+}
+
 const char* PRIVATE wan_auto_sensing_get_prefix(void) {
     amxc_var_t* setting = amxo_parser_get_config(wan_auto_sensing_get_parser(), "prefix_");
     return amxc_var_constcast(cstring_t, setting);
@@ -134,53 +139,39 @@ const char* PRIVATE wan_auto_sensing_get_prefix(void) {
 int _wan_auto_sensing_main(int reason,
                            amxd_dm_t* dm,
                            amxo_parser_t* parser) {
+    int ret = -1;
     switch(reason) {
     case 0:
         app.dm = dm;
         app.parser = parser;
-        amxp_timer_new(&app.timer, delay_start_callback, NULL);
         wan_auto_sensing_init();
+        when_failed(wan_auto_netmodel_init(), exit);
+        wan_auto_netmodel_enable();
         break;
-    case 1:                                         // STOP
+    case 1:
+        wan_auto_netmodel_cleanup();
         wan_auto_sensing_cleanup();
-        amxp_timer_delete(&app.timer);
         app.dm = NULL;
         app.parser = NULL;
 
         break;
     }
-
-    return 0;
-}
-
-void wan_auto_sensing_reset(void) {
-    bool is_enabled = false;
-
-    wan_auto_sensing_set_state("NotChecked", "true");
-    wan_auto_sensing_refresh(wan_auto_sensing);
-    is_enabled = amxd_object_get_value(bool, wan_auto_sensing, "Enable", NULL);
-    if(is_enabled) {
-        wan_auto_sensing_start();
-    }
+    ret = 0;
+exit:
+    return ret;
 }
 
 void wan_auto_sensing_init(void) {
     const char* prefix = wan_auto_sensing_get_prefix();
-    bool is_enabled = false;
-    when_null(prefix, exit);
+    when_null_trace(prefix, exit, ERROR, "Could not find the prefix");
 
     wan_auto_sensing = amxd_dm_findf(wan_auto_sensing_get_dm(), "%sWANAutoSensing.", prefix);
     when_null(wan_auto_sensing, exit);
 
+    amxc_string_new(&app.wan_manager_name, 0);
+    amxc_string_setf(app.wan_manager_name, "%sWANManager.", prefix);
+
     wan_auto_sensing_update_disabled();
-    if(amxd_status_ok == wan_auto_sensing_refresh(wan_auto_sensing)) {
-        is_enabled = amxd_object_get_value(bool, wan_auto_sensing, "Enable", NULL);
-        if(is_enabled) {
-            wan_auto_sensing_start();
-        }
-    } else {
-        dm_object_set_status(wan_auto_sensing, dm_as_status_to_str(DM_AS_Error));
-    }
 exit:
     return;
 }
@@ -188,6 +179,10 @@ exit:
 void wan_auto_sensing_cleanup(void) {
     wan_auto_sensing = NULL;
     wan_auto_sensing_stop();
+    if(NULL != app.wan_manager_name) {
+        amxc_string_delete(&app.wan_manager_name);
+    }
+    app.wan_manager_ctx = NULL;
 }
 
 void wan_auto_sensing_set_state(const char* state, const char* enable_status) {
@@ -210,24 +205,19 @@ exit:
     amxc_string_clean(&spath);
 }
 
-
 void _auto_sensing_toggle(UNUSED const char* const event_name,
                           const amxc_var_t* const event_data,
                           UNUSED void* const priv) {
     bool enable = GETP_BOOL(event_data, "parameters.Enable.to");
-    amxd_status_t status = amxd_status_unknown_error;
 
-    status = dm_object_set_status(wan_auto_sensing, dm_as_status_to_str((enable ? DM_AS_Enabled : DM_AS_Disabled)));
-    when_failed_l(status, exit, "Cannot update DM Status: %s ", amxd_status_string(status));
+    dm_object_set_status(wan_auto_sensing, dm_as_status_to_str((enable ? DM_AS_Enabled : DM_AS_Disabled)));
 
     if(enable) {
-        autosensing_delay_start();
+        wan_auto_netmodel_enable();
     } else {
+        wan_auto_netmodel_disable();
         wan_auto_sensing_set_state("NotChecked", "true");
     }
-
-exit:
-    return;
 }
 
 void _toggle_mode(UNUSED const char* const event_name,
@@ -257,18 +247,18 @@ static const char* dm_as_status_to_str(int status) {
     return (DM_AS_Disabled <= status && DM_AS_Nr_ > status) ? dm_as_status_str[status] : "Error";
 }
 
+void dm_object_set_status(amxd_object_t* object, const char* status) {
+    amxd_trans_t trans;
 
-static amxd_status_t dm_object_set_status(amxd_object_t* object, const char* status) {
-    amxd_status_t rc = amxd_status_unknown_error;
-    amxc_var_t param;
+    amxd_trans_init(&trans);
 
-    amxc_var_init(&param);
+    amxd_trans_select_object(&trans, object);
+    amxd_trans_set_attr(&trans, amxd_tattr_change_ro, true);
 
-    when_null(object, exit);
-    amxc_var_set(cstring_t, &param, status);
-    rc = amxd_object_set_param(object, "Status", &param);
+    amxd_trans_set_value(cstring_t, &trans, "Status", status);
+    if(amxd_trans_apply(&trans, wan_auto_sensing_get_dm()) != amxd_status_ok) {
+        SAH_TRACEZ_ERROR(ME, "Failed to apply the transaction for setting the status %s", status);
+    }
 
-exit:
-    amxc_var_clean(&param);
-    return rc;
+    amxd_trans_clean(&trans);
 }

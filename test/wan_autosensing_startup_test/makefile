@@ -12,6 +12,10 @@ MOCK_WRAP = amxp_proc_ctrl_new \
             amxp_proc_ctrl_start \
             amxp_proc_ctrl_stop \
             amxp_proc_ctrl_delete \
+						netmodel_openQuery_getFirstParameter \
+            netmodel_cleanup \
+            netmodel_initialize \
+            netmodel_closeQuery \
             amxb_call
 
 LDFLAGS += -g $(addprefix $(WRAP_FUNC),$(MOCK_WRAP))

@@ -86,10 +86,14 @@ extern "C"
 
 typedef struct  {
     amxd_dm_t* dm;
+    amxb_bus_ctx_t* wan_manager_ctx;
+    amxc_string_t* wan_manager_name;
     amxo_parser_t* parser;
     amxp_timer_t* timer;
 } wan_auto_sensing_app_t;
 
+const char* PRIVATE wan_auto_sensing_get_wan_manager_name(void);
+amxb_bus_ctx_t* PRIVATE wan_auto_sensing_get_ctx_wan_manager(void);
 amxd_dm_t* PRIVATE wan_auto_sensing_get_dm(void);
 amxo_parser_t* PRIVATE wan_auto_sensing_get_parser(void);
 const char* PRIVATE wan_auto_sensing_get_prefix(void);
@@ -98,12 +102,12 @@ int _wan_auto_sensing_main(int reason,
                            amxd_dm_t* dm,
                            amxo_parser_t* parser);
 
-
+amxd_object_t* wan_auto_sensing_get_root_instance(void);
 void wan_auto_sensing_init(void);
 void wan_auto_sensing_reset(void);
 void wan_auto_sensing_cleanup(void);
 void wan_auto_sensing_set_state(const char* state, const char* enable_status);
-
+void dm_object_set_status(amxd_object_t* object, const char* status);
 void _auto_sensing_toggle(UNUSED const char* const event_name,
                           const amxc_var_t* const event_data,
                           UNUSED void* const priv);

@@ -24,7 +24,7 @@
        * Enable/disable WAN AutoSensing plug-in.
        * @version 1.0
        */
-      %persistent bool Enable = false;
+      bool Enable = false;
 
       /**
        * General configuration parameters

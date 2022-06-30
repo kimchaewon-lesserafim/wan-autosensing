@@ -82,11 +82,10 @@
 #include <amxb/amxb_be.h>
 #include <amxb/amxb_register.h>
 
-
 #include "test_wan_autosensing_startup.h"
+#include "../mocks/mock_netmodel.h"
 #include "../mocks/dummy_backend.h"
 #include "dm_wan_auto_sensing.h"
-
 
 static amxd_dm_t dm;
 static amxo_parser_t parser;
@@ -151,22 +150,23 @@ void test_handle_events(void) {
     printf("\n");
 }
 
-
-
-void test_wan_autosensing_should_be_in_error_without_wan_manager(UNUSED void** state) {
-    test_wan_autosensing_assert_status_equal("Error");
-}
-
 void test_wan_autosensing_should_be_disabled_by_default(UNUSED void** state) {
     test_wan_autosensing_assert_status_equal("Disabled");
 }
 
 void test_wan_autosensing_detect_vlan(UNUSED void** state) {
     current_mode_index = 1;
+    amxc_var_t data_cb;
+
+    amxc_var_init(&data_cb);
+
     test_detect_assert_status_equal("NotChecked", current_mode_index);
     test_wan_autosensing_set_enable(true);
     test_wan_autosensing_assert_status_equal("Enabled");
-    wait_for_timer_event();
+
+    amxc_var_set(cstring_t, &data_cb, "eth0");
+    trigger_getFirstParameter_callback(&data_cb);
+
     test_detect_assert_status_equal("Pending", current_mode_index);
     wait_for_timer_event();
     test_detect_assert_status_equal("Error", current_mode_index);
@@ -176,6 +176,7 @@ void test_wan_autosensing_detect_vlan(UNUSED void** state) {
     wait_for_timer_event();
     test_detect_assert_status_equal("Pass", current_mode_index);
 
+    amxc_var_clean(&data_cb);
 }
 
 

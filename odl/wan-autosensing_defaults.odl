@@ -1,5 +1,7 @@
 %populate {
-
+  object '${prefix_}WANAutoSensing.Config'{
+    parameter 'Policy' = "Continuous";
+  }
   object '${prefix_}WANAutoSensing.Detect'{
     instance add(0,""){
       parameter WANMode = "demo_wanmode";

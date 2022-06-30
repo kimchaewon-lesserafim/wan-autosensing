@@ -66,6 +66,15 @@
     name = "wan-autosensing";
     import-dbg = true;
     prefix_ = "X_PRPL-COM_";
+    storage-path = "${rw_data_path}/${name}";
+
+    odl = {
+        load-dm-events = true,
+        dm-save = true,
+        dm-save-on-changed = true,
+        dm-save-delay = 1000,
+        directory = "${storage-path}/odl"
+    };
 
     // SAHTRACE
     sahtrace = {
@@ -80,15 +89,15 @@
     // main files
     wan_autosenisng_definition_file = "${name}_definition.odl";
     defaults_file = "${name}_defaults.odl";
-    save_file = "/etc/amx/${name}/${name}_save.odl";
+    save_file = "${rw_data_path}/${name}/${name}/${name}.odl";
 }
 
 import "${name}.so" as "${name}";
 import "mod-dmext.so";
-include "mod_sahtrace.odl";
+#include "mod_sahtrace.odl";
 
 include "${wan_autosenisng_definition_file}";
-include "${defaults_file}";
+?include "${odl.directory}":"${defaults_file}";
 
 %define {
     entry-point wan-autosensing.wan_auto_sensing_main;

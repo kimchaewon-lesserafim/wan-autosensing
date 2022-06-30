@@ -80,13 +80,13 @@
 #include "utils.h"
 #include "wan_auto_sensing.h"
 
+#define string_empty(x) ((x == NULL) || (*x == '\0'))
 #define S_TO_MS_FACTOR (1000u)
+
 typedef struct {
     amxc_llist_it_t* current_mode;
     amxd_object_t* wan_auto_sensing;
     amxd_object_t* instance;
-    amxb_bus_ctx_t* wan_manager_bus;
-    amxc_string_t* wan_manager_object;
     uint32_t checked;
     uint32_t total;
     amxp_timer_t* timer;
@@ -114,8 +114,6 @@ static auto_sensing_t auto_sensing = {
     .current_mode = NULL,
     .wan_auto_sensing = NULL,
     .instance = NULL,
-    .wan_manager_bus = NULL,
-    .wan_manager_object = NULL,
     .checked = 0u,
     .total = 0u,
     .timer = NULL,
@@ -125,7 +123,6 @@ static auto_sensing_t auto_sensing = {
 static auto_sensing_status_t auto_sensing_status_from_string(const char* str);
 static const char* auto_sensing_status_to_str(int status);
 static amxd_status_t auto_sensing_set_wan_mode(const char* wan_mode);
-static amxd_status_t auto_sensing_init(void);
 static amxd_status_t auto_sensing_check_mode(amxd_object_t* mode);
 static void auto_sensing_set_mode_status(amxd_object_t* mode, auto_sensing_status_t status);
 static void auto_sensing_step(void);
@@ -138,10 +135,12 @@ static void auto_sensing_set_str_parameter(const char* parameter, const char* va
 static void auto_sensing_continuous(void);
 static amxc_var_t* auto_sensing_call_wan_manager_function(amxc_var_t* args, const char* function);
 static bool auto_sensing_get_current_wan_mode_status(void);
+static amxc_llist_it_t* auto_sensing_get_last_wan_mode(void);
 
 amxd_status_t wan_auto_sensing_refresh(amxd_object_t* root) {
     amxd_status_t rc = amxd_status_unknown_error;
     when_null_l(root, exit, "root object is NULL");
+    const char* prefix = NULL;
 
     auto_sensing.instance = amxd_object_get_child(root, "Detect");
     when_null(auto_sensing.instance, exit);
@@ -150,8 +149,12 @@ amxd_status_t wan_auto_sensing_refresh(amxd_object_t* root) {
     auto_sensing.checked = 0u;
     auto_sensing.current_mode = NULL;
 
-    if(NULL == auto_sensing.wan_manager_bus) {
-        when_failed_l(auto_sensing_init(), exit, "AutoSensing plugin init failed");
+    if(NULL == auto_sensing.wan_auto_sensing) {
+        prefix = wan_auto_sensing_get_prefix();
+        when_null_trace(prefix, exit, ERROR, "Failed to get the prefix");
+
+        auto_sensing.wan_auto_sensing = amxd_dm_findf(wan_auto_sensing_get_dm(), "%sWANAutoSensing", prefix);
+        when_null_trace(auto_sensing.wan_auto_sensing, exit, ERROR, "Could not find the auto sensing instance");
     }
 
     rc = amxd_status_ok;
@@ -168,6 +171,10 @@ exit:
     return rc;
 }
 
+bool wan_auto_sensing_in_progress(void) {
+    return auto_sensing.in_progress;
+}
+
 void wan_auto_sensing_start(void) {
     if(NULL != auto_sensing.instance) {
         SAH_TRACEZ_INFO(ME, "Start initial sensing cycle");
@@ -180,10 +187,6 @@ void wan_auto_sensing_stop(void) {
     if(NULL != auto_sensing.timer) {
         amxp_timer_delete(&auto_sensing.timer);
     }
-    if(NULL != auto_sensing.wan_manager_object) {
-        amxc_string_delete(&auto_sensing.wan_manager_object);
-    }
-    auto_sensing.wan_manager_bus = NULL;
 }
 
 static amxd_status_t auto_sensing_check_mode(amxd_object_t* mode) {
@@ -280,8 +283,8 @@ static amxc_var_t* auto_sensing_call_wan_manager_function(amxc_var_t* args, cons
     when_str_empty(function, exit);
     amxc_var_new(&ret);
 
-    if(AMXB_STATUS_OK != amxb_call(auto_sensing.wan_manager_bus,
-                                   amxc_string_get(auto_sensing.wan_manager_object, 0),
+    if(AMXB_STATUS_OK != amxb_call(wan_auto_sensing_get_ctx_wan_manager(),
+                                   wan_auto_sensing_get_wan_manager_name(),
                                    function,
                                    args,
                                    ret,
@@ -292,24 +295,6 @@ static amxc_var_t* auto_sensing_call_wan_manager_function(amxc_var_t* args, cons
 
 exit:
     return ret;
-}
-
-static amxd_status_t auto_sensing_init(void) {
-    amxd_status_t status = amxd_status_unknown_error;
-    const char* prefix = wan_auto_sensing_get_prefix();
-
-    when_null(prefix, exit);
-    amxc_string_new(&auto_sensing.wan_manager_object, 0);
-    amxc_string_setf(auto_sensing.wan_manager_object, "%sWANManager.", prefix);
-    auto_sensing.wan_auto_sensing = amxd_dm_findf(wan_auto_sensing_get_dm(), "%sWANAutoSensing", prefix);
-    auto_sensing.wan_manager_bus = amxb_be_who_has(amxc_string_get(auto_sensing.wan_manager_object, 0));
-
-    if((NULL != auto_sensing.wan_manager_bus) && (NULL != auto_sensing.wan_auto_sensing)) {
-        status = amxd_status_ok;
-    }
-
-exit:
-    return status;
 }
 
 static void auto_sensing_set_mode_status(amxd_object_t* mode, auto_sensing_status_t status) {
@@ -335,37 +320,67 @@ static void auto_sensing_step(void) {
     } else {
         auto_sensing_wait_for_mode(mode);
     }
-
-
 exit:
     return;
 }
 
+static amxc_llist_it_t* auto_sensing_get_last_wan_mode(void) {
+    cstring_t last_used_wanmode = NULL;
+    cstring_t wan_mode = NULL;
+    amxc_llist_it_t* next_mode = NULL;
+    amxd_object_t* next_mode_inst = NULL;
+
+    when_null_trace(auto_sensing.wan_auto_sensing, exit, ERROR, "Could not find the root auto_sensing instance");
+
+    last_used_wanmode = amxd_object_get_value(cstring_t, auto_sensing.wan_auto_sensing, "LastWANMode", NULL);
+    if(!string_empty(last_used_wanmode)) {
+        next_mode = amxd_object_first_instance(auto_sensing.instance);
+        while(next_mode != NULL) {
+            next_mode_inst = amxc_container_of(next_mode, amxd_object_t, it);
+            when_null_trace(next_mode_inst, exit, ERROR, "Could not find the object in the list");
+
+            wan_mode = amxd_object_get_value(cstring_t, next_mode_inst, "WANMode", NULL);
+            when_null_trace(wan_mode, exit, ERROR, "Failed to get the WANMode parameter");
+            if(strcmp(last_used_wanmode, wan_mode) == 0) {
+                free(wan_mode);
+                break;
+            }
+
+            free(wan_mode);
+            wan_mode = NULL;
+            next_mode = amxc_llist_it_get_next(next_mode);
+        }
+    }
+exit:
+    free(last_used_wanmode);
+    return next_mode;
+}
+
 static void auto_sensing_next_mode(void) {
+    amxd_object_t* mode_inst = NULL;
 
     if(NULL == auto_sensing.current_mode) {
-        auto_sensing.current_mode = amxd_object_first_instance(auto_sensing.instance);
+        auto_sensing.current_mode = auto_sensing_get_last_wan_mode();
     }
 
-    do {
-        amxd_object_t* mode = amxc_container_of(auto_sensing.current_mode, amxd_object_t, it);
-        auto_sensing_status_t status = AutoSensing_Disabled;
-        if(NULL == mode) {
-            auto_sensing.current_mode = NULL;
-            SAH_TRACEZ_ERROR(ME, "Unexpected error. Mode should never be NULL");
-            goto exit;
+    while(auto_sensing.checked != auto_sensing.total) {
+        if(NULL == auto_sensing.current_mode) {
+            auto_sensing.current_mode = amxd_object_first_instance(auto_sensing.instance);
         }
-        status = auto_sensing_get_status(mode);
-        if(AutoSensing_NotChecked == status) {
+        when_null_trace(auto_sensing.current_mode, exit, ERROR, "No mode where found");
+        mode_inst = amxc_container_of(auto_sensing.current_mode, amxd_object_t, it);
+        when_null_trace(mode_inst, exit, ERROR, "Unexpected error. Mode instance should never be NULL");
+
+        if(AutoSensing_NotChecked == auto_sensing_get_status(mode_inst)) {
             goto exit;
         }
         auto_sensing.checked++;
         auto_sensing.current_mode = amxc_llist_it_get_next(auto_sensing.current_mode);
-    } while(auto_sensing.checked != auto_sensing.total);
+    }
+
     auto_sensing.in_progress = false;
     auto_sensing.current_mode = NULL;
     auto_sensing_continuous();
-
 exit:
     return;
 }

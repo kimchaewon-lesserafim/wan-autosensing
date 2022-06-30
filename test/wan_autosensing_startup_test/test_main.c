@@ -71,16 +71,12 @@
 
 int main(void) {
     int failed_tests = 0;
-    const struct CMUnitTest error_startup[] = {
-        cmocka_unit_test(test_wan_autosensing_should_be_in_error_without_wan_manager),
-    };
 
     const struct CMUnitTest wan_manager_present[] = {
         cmocka_unit_test(test_wan_autosensing_should_be_disabled_by_default),
         cmocka_unit_test(test_wan_autosensing_detect_vlan),
     };
 
-    failed_tests += cmocka_run_group_tests(error_startup, test_wan_autosensing_err_setup, test_wan_autosensing_teardown);
     failed_tests += cmocka_run_group_tests(wan_manager_present, test_wan_autosensing_setup, test_wan_autosensing_teardown);
     return failed_tests;
 }
