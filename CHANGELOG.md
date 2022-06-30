@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release v0.2.6 - 2022-06-30(09:16:58 +0000)
+
+### Fixes
+
+- [wan-autosensing] fix startup
+
 ## Release v0.2.5 - 2022-05-23(07:41:33 +0000)
 
 ### Fixes
