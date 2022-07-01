@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## Release v0.2.7 - 2022-07-01(06:04:02 +0000)
+
+### Fixes
+
+- [wan-autosensing] errors when DHCPv6client does not start
+
 ## Release v0.2.6 - 2022-06-30(09:16:58 +0000)
 
 ### Fixes
