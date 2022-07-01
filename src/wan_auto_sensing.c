@@ -315,11 +315,8 @@ static void auto_sensing_step(void) {
         char* wan_mode = amxd_object_get_value(cstring_t, mode, "WANMode", NULL);
         SAH_TRACEZ_ERROR(ME, "Cannot set WANMode %s", wan_mode);
         free(wan_mode);
-        auto_sensing_next_mode();
-        auto_sensing_step();
-    } else {
-        auto_sensing_wait_for_mode(mode);
     }
+    auto_sensing_wait_for_mode(mode);
 exit:
     return;
 }
