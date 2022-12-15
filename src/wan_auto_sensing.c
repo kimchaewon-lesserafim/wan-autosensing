@@ -249,12 +249,20 @@ exit:
 }
 
 static bool auto_sensing_is_valid_mode(void) {
+    amxd_trans_t trans;
     bool is_detected = auto_sensing_get_current_wan_mode_status();
 
     if(is_detected) {
         amxd_object_t* mode = amxc_container_of(auto_sensing.current_mode, amxd_object_t, it);
         char* value = amxd_object_get_value(cstring_t, mode, "WANMode", NULL);
-        auto_sensing_set_str_parameter("LastWANMode", value);
+        amxd_trans_init(&trans);
+        amxd_trans_select_object(&trans, auto_sensing.wan_auto_sensing);
+        amxd_trans_set_attr(&trans, amxd_tattr_change_ro, true);
+        amxd_trans_set_value(cstring_t, &trans, "LastWANMode", value);
+        if(amxd_trans_apply(&trans, wan_auto_sensing_get_dm()) != amxd_status_ok) {
+            SAH_TRACEZ_ERROR(ME, "Failed to apply the transaction for setting the lastWANMode %s", value);
+        }
+        amxd_trans_clean(&trans);
         free(value);
     }
 
