@@ -132,7 +132,7 @@ amxd_object_t* wan_auto_sensing_get_root_instance(void) {
 }
 
 const char* PRIVATE wan_auto_sensing_get_prefix(void) {
-    amxc_var_t* setting = amxo_parser_get_config(wan_auto_sensing_get_parser(), "prefix_");
+    amxc_var_t* setting = amxo_parser_get_config(wan_auto_sensing_get_parser(), "global_vendor_prefix_");
     return amxc_var_constcast(cstring_t, setting);
 }
 

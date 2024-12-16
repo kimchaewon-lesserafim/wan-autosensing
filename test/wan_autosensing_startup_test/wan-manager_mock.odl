@@ -1,5 +1,5 @@
 %define {
-   %persistent object '${prefix_}WANManager' {
+   %persistent object '${global_vendor_prefix_}WANManager' {
 
    }
 }

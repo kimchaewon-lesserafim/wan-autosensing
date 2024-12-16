@@ -1,5 +1,5 @@
 %define {
-   %persistent object '${prefix_}WANAutoSensing' {
+   %persistent object '${global_vendor_prefix_}WANAutoSensing' {
 
      /**
       *
@@ -100,9 +100,9 @@
 
 %populate {
   on event "dm:object-changed" call auto_sensing_toggle
-    filter 'path=="${prefix_}WANAutoSensing." && contains("parameters.Enable")';
+    filter 'path=="${global_vendor_prefix_}WANAutoSensing." && contains("parameters.Enable")';
 
   on event "dm:object-changed" call toggle_mode
-    filter 'path matches "${prefix_}WANAutoSensing.Detect.*." && contains("parameters.Enable")';
+    filter 'path matches "${global_vendor_prefix_}WANAutoSensing.Detect.*." && contains("parameters.Enable")';
 
 }

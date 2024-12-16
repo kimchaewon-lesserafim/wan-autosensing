@@ -1,7 +1,8 @@
+#include "global_variables.odl";
+
 %config {
     name = "wan-autosensing";
     import-dbg = false;
-    prefix_ = "X_PRPL-COM_";
     storage-path = "${rw_data_path}/${name}";
 
     odl = {

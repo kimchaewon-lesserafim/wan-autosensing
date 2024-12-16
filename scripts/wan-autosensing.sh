@@ -12,7 +12,7 @@ case $1 in
         fi
         ;;
     debuginfo)
-	ubus-cli "X_PRPL-COM_WANAutoSensing.?"
+	ubus-cli "X_PRPLWARE-COM_WANAutoSensing.?"
         ;;
     restart)
         $0 stop
